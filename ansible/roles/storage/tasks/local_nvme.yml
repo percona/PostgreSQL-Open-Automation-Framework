@@ -1,0 +1,117 @@
+---
+# Local NVMe (ephemeral instance storage), mounted ALONGSIDE the persistent data
+# disk as a scratch volume. Everything written here is lost on stop/deallocate
+# and on host maintenance — PGDATA stays on the data disk.
+#
+# Terraform tells us how much was provisioned (local_nvme_gb) and, where device
+# paths are predictable (GCP), which devices to use (local_nvme_devices). On AWS
+# and Azure the paths aren't knowable at plan time, so we discover them from
+# facts by device model — which also keeps us off EBS volumes, which are NVMe
+# too on Nitro instances.
+
+- name: "[storage] normalise the Terraform-supplied device list"
+  ansible.builtin.set_fact:
+    # The YAML inventory carries a real list; the INI one carries a
+    # comma-joined string (INI has no list syntax). Accept either.
+    _nvme_declared: >-
+      {{ local_nvme_devices | default([]) if local_nvme_devices | default([]) is not string
+         else local_nvme_devices | default('') | split(',') | select | list }}
+
+- name: "[storage] discover local NVMe devices by model"
+  ansible.builtin.set_fact:
+    _nvme_discovered: >-
+      {{ ansible_devices | dict2items
+         | selectattr('value.model', 'defined')
+         | rejectattr('value.model', 'none')
+         | selectattr('value.model', 'search', local_nvme_model_regex)
+         | map(attribute='key') | sort
+         | map('regex_replace', '^', '/dev/') | list }}
+  when: _nvme_declared | length == 0
+
+- name: "[storage] settle on the local NVMe device list"
+  ansible.builtin.set_fact:
+    _nvme_devices: "{{ _nvme_declared if _nvme_declared | length > 0 else _nvme_discovered | default([]) }}"
+
+- name: "[storage] fail when no local NVMe device is present"
+  ansible.builtin.fail:
+    msg: >-
+      Inventory requests local_nvme_gb={{ local_nvme_gb }} on {{ inventory_hostname }},
+      but no local NVMe device was found. On AWS/Azure the capacity comes with the
+      instance type — check that instance_type ({{ instance_type | default('unknown') }})
+      is an instance-store SKU. Otherwise override local_nvme_devices in host_vars.
+  when: _nvme_devices | length == 0
+
+- name: "[storage] verify every local NVMe device exists"
+  ansible.builtin.stat:
+    path: "{{ item }}"
+  register: _nvme_stat
+  loop: "{{ _nvme_devices }}"
+  failed_when: not _nvme_stat.stat.exists
+
+# A single device is used directly; two or more are striped, since the whole
+# point of asking for N devices is the combined throughput.
+- name: "[storage] install mdadm for the local NVMe stripe"
+  ansible.builtin.package:
+    name: mdadm
+    state: present
+  when: _nvme_devices | length > 1
+
+- name: "[storage] create RAID-0 across {{ _nvme_devices | length }} local NVMe devices"
+  ansible.builtin.command:
+    cmd: >-
+      mdadm --create {{ local_nvme_raid_device }} --run --level=0
+      --raid-devices={{ _nvme_devices | length }} {{ _nvme_devices | join(' ') }}
+    creates: "{{ local_nvme_raid_device }}"
+  when: _nvme_devices | length > 1
+
+- name: "[storage] persist the array definition for reassembly on boot"
+  ansible.builtin.shell:
+    cmd: "mdadm --detail --scan > {{ local_nvme_mdadm_conf }}"
+  when: _nvme_devices | length > 1
+  changed_when: false
+
+- name: "[storage] select the block device to format"
+  ansible.builtin.set_fact:
+    _nvme_target: "{{ local_nvme_raid_device if _nvme_devices | length > 1 else _nvme_devices[0] }}"
+
+- name: "[storage] create {{ local_nvme_fs }} filesystem on the local NVMe volume"
+  community.general.filesystem:
+    fstype: "{{ local_nvme_fs }}"
+    dev: "{{ _nvme_target }}"
+
+# Ownership is deliberately left alone here — the task at the bottom of this
+# file owns it. Setting root:root here would flip it back on every run.
+- name: "[storage] ensure local NVMe mount point exists"
+  ansible.builtin.file:
+    path: "{{ local_nvme_mount_point }}"
+    state: directory
+    mode: "{{ local_nvme_mode }}"
+
+# nofail matters: the device is gone after a stop/start, and a missing entry
+# here must never keep the node from booting.
+- name: "[storage] mount the local NVMe volume and persist to fstab"
+  ansible.posix.mount:
+    path: "{{ local_nvme_mount_point }}"
+    src: "{{ _nvme_target }}"
+    fstype: "{{ local_nvme_fs }}"
+    opts: "{{ local_nvme_mount_opts }}"
+    state: mounted
+
+# The postgres user doesn't exist yet on a first run (the postgresql role runs
+# in a later play), so ownership converges on the next pass instead of failing.
+- name: "[storage] look up {{ local_nvme_owner }}"
+  ansible.builtin.getent:
+    database: passwd
+    key: "{{ local_nvme_owner }}"
+    fail_key: false
+
+- name: "[storage] hand the local NVMe mount to {{ local_nvme_owner }}"
+  ansible.builtin.file:
+    path: "{{ local_nvme_mount_point }}"
+    state: directory
+    owner: "{{ local_nvme_owner }}"
+    group: "{{ local_nvme_group }}"
+    mode: "{{ local_nvme_mode }}"
+  when:
+    - getent_passwd[local_nvme_owner] is defined
+    - getent_passwd[local_nvme_owner] is not none

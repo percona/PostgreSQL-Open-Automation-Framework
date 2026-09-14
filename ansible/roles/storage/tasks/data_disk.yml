@@ -1,0 +1,24 @@
+---
+# Persistent data disk attached by Terraform. Holds PGDATA, so it must be
+# durable — this is never the local NVMe volume.
+
+- name: "[storage] create {{ postgres_data_disk_fs }} filesystem on data disk"
+  community.general.filesystem:
+    fstype: "{{ postgres_data_disk_fs }}"
+    dev: "{{ data_disk_device }}"
+
+- name: "[storage] ensure mount point exists"
+  ansible.builtin.file:
+    path: "{{ postgres_mount_point }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: "[storage] mount data disk and persist to fstab"
+  ansible.posix.mount:
+    path: "{{ postgres_mount_point }}"
+    src: "{{ data_disk_device }}"
+    fstype: "{{ postgres_data_disk_fs }}"
+    opts: defaults,noatime
+    state: mounted

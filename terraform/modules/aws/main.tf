@@ -24,11 +24,49 @@ data "aws_subnets" "default" {
   }
 }
 
+# Instance-store capacity is a property of the instance type, not something that
+# can be requested — so local_nvme_gb is verified against the SKU rather than
+# provisioned. Only looked up for VMs that actually ask for local NVMe.
+data "aws_ec2_instance_type" "local_nvme" {
+  for_each = toset(distinct([for v in var.vms : v.instance_type if v.local_nvme_gb > 0]))
+
+  instance_type = each.key
+}
+
 locals {
   vms_by_name        = { for v in var.vms : v.name => v }
   resolved_ami       = var.ami != "" ? var.ami : data.aws_ami.ubuntu.id
   resolved_vpc_id    = var.vpc_id != "" ? var.vpc_id : data.aws_vpc.default.id
   resolved_subnet_id = var.subnet_id != "" ? var.subnet_id : data.aws_subnets.default.ids[0]
+
+  # Total instance-store GB the chosen instance type ships with (0 when the VM
+  # didn't ask for local NVMe, so no lookup was made).
+  instance_store_gb = {
+    for k, v in local.vms_by_name :
+    k => v.local_nvme_gb > 0 ? data.aws_ec2_instance_type.local_nvme[v.instance_type].total_instance_storage : 0
+  }
+
+  local_nvme_shortfall = [
+    for k, v in local.vms_by_name :
+    "${k}: instance_type ${v.instance_type} ships ${local.instance_store_gb[k]} GB of instance store, local_nvme_gb requests ${v.local_nvme_gb} GB"
+    if v.local_nvme_gb > 0 && local.instance_store_gb[k] < v.local_nvme_gb
+  ]
+
+  wants_local_nvme = length([for v in var.vms : v.name if v.local_nvme_gb > 0]) > 0
+}
+
+# Fails during plan, before any instance is created.
+resource "terraform_data" "local_nvme_preflight" {
+  count = local.wants_local_nvme ? 1 : 0
+
+  input = local.instance_store_gb
+
+  lifecycle {
+    precondition {
+      condition     = length(local.local_nvme_shortfall) == 0
+      error_message = "local_nvme_gb exceeds the instance store on the chosen instance type. Pick an instance-store SKU (i4i, i3en, m6id, r6id, c6id, im4gn, is4gen, ...):\n  ${join("\n  ", local.local_nvme_shortfall)}"
+    }
+  }
 }
 
 resource "aws_key_pair" "ansible" {
@@ -67,6 +105,8 @@ resource "aws_instance" "vm" {
 
   vpc_security_group_ids      = [aws_security_group.vm.id]
   associate_public_ip_address = true
+
+  depends_on = [terraform_data.local_nvme_preflight]
 
   tags = {
     Name      = each.value.name

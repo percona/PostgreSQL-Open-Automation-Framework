@@ -43,6 +43,21 @@ etcd_hosts = []
 haproxy_hosts = []
 backup_hosts  = []
 
+# ── Local NVMe (OPTIONAL) ────────────────────────────────────────────────────
+# Add `local_nvme_gb` to a vms entry to use the instance store ALONGSIDE the EBS
+# data disk. Ansible's storage role stripes it (RAID-0 when the node has more
+# than one device) and mounts it at /var/lib/pgsql_fast.
+#
+# On AWS the capacity is fixed by the instance type and cannot be requested —
+# local_nvme_gb is verified at plan time against the SKU's instance store and
+# the apply fails before any instance is created if it doesn't fit. Pick an
+# instance-store family: i4i, i3en, m6id, r6id, c6id, im4gn, is4gen, ...
+#
+#   { name = "node1", instance_type = "i4i.2xlarge", storage_gb = 200, local_nvme_gb = 1875 }
+#
+# WARNING: the contents are LOST on stop and on host retirement. PGDATA stays on
+# storage_gb; use the NVMe mount for temp tablespaces and other scratch only.
+
 # ── High availability ────────────────────────────────────────────────────────
 enable_ha = true
 

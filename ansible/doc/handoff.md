@@ -47,6 +47,10 @@ all:
           instance_type: n2-standard-4
           data_disk_size_gb: 200
           data_disk_device: /dev/disk/by-id/google-node1-data
+          local_nvme_gb: 750               # 0 when the node has no local NVMe
+          local_nvme_devices:              # [] = storage role discovers them
+            - /dev/disk/by-id/google-local-nvme-ssd-0
+            - /dev/disk/by-id/google-local-nvme-ssd-1
         node2: { ... }
         node3: { ... }
     etcd_cluster:
@@ -74,9 +78,26 @@ same pattern as `database_hosts`/`etcd_hosts`). They carry the full `data_disk_*
 children of `all_vms`. The `haproxy` role targets `haproxy`; the `pgbackrest` role
 will use `backup_server` for the repo host.
 
+#### Local NVMe vars
+
+`local_nvme_gb` and `local_nvme_devices` come from Terraform's `vms[].local_nvme_gb`.
+`local_nvme_gb` is `0` on every node that didn't ask for local NVMe, and that is the
+single switch the `storage` role reads — anything greater than `0` means "format and
+mount the ephemeral volume at `/var/lib/pgsql_fast`".
+
+`local_nvme_devices` is populated only on GCP, where local SSD device paths are
+predictable at plan time. On AWS and Azure it is `[]`, meaning the `storage` role
+discovers the devices from `ansible_devices` by model string — which also keeps it
+from grabbing EBS or managed disks, since those are NVMe too on Nitro and on Azure's
+v6 SKUs.
+
+In the INI inventory the device list is rendered comma-joined
+(`local_nvme_devices=/dev/a,/dev/b`) because INI has no list syntax; the role accepts
+either form. The YAML inventory carries a real list.
+
 External etcd members (names in `etcd_hosts` that are not in `vms`, i.e. pre-existing
 infrastructure) appear with `ansible_host` set to the member name itself and **no**
-`data_disk_*` / `private_ip` / `zone` / `instance_type` vars. Operators are expected
+`data_disk_*` / `local_nvme_*` / `private_ip` / `zone` / `instance_type` vars. Operators are expected
 to add those via `host_vars/<name>.yml` if needed.
 
 ### `credentials.json` shape

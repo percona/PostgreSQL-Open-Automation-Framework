@@ -187,6 +187,44 @@ Heads-up for the downstream Ansible run:
 
 ---
 
+## 6. Local NVMe (ephemeral instance storage)
+
+Add `local_nvme_gb` to a `vms` entry to attach local SSD alongside the
+persistent data disk:
+
+```hcl
+vms = [
+  { name = "node1", instance_type = "n2-standard-8", storage_gb = 200, local_nvme_gb = 750 },
+]
+```
+
+GCP sells local SSD in fixed **375 GB** NVMe devices, so the request is
+rounded **up** to a whole number of devices — `750` gives 2 devices, and so
+does `400`. The module renders one `scratch_disk { interface = "NVME" }`
+block per device, and the inventory reports the effective size (`750`), not
+what you asked for.
+
+Machine-type support is not universal:
+
+| Family | Local SSD |
+|---|---|
+| `n1`, `n2`, `n2d`, `c2`, `c2d`, `m3` | Any count, attached on demand |
+| `c3`, `c3d`, `z3` | Only on the `-lssd` variants, where the count is **fixed by the SKU** — `local_nvme_gb` must round to exactly that count |
+| `e2`, `t2d` | Not supported — the apply fails at the Compute API |
+
+The kernel exposes the devices at
+`/dev/disk/by-id/google-local-nvme-ssd-<index>`, which is what Terraform
+writes into the inventory's `local_nvme_devices`. Ansible's `storage` role
+stripes them (RAID-0 when there is more than one) and mounts the result at
+`/var/lib/pgsql_fast`.
+
+> **Local SSD is ephemeral.** The data is gone after a stop, and after a host
+> maintenance event that terminates the instance. PGDATA stays on the
+> `storage_gb` persistent disk — use the NVMe mount for temp tablespaces and
+> other rebuildable data only.
+
+---
+
 ## Troubleshooting
 
 | Symptom | Likely cause | Fix |

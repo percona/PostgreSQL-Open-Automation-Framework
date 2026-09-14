@@ -185,6 +185,8 @@ Per-host variables:
 | `instance_type` | Yes | Drives `shared_buffers` and `max_connections` calculations in role defaults |
 | `data_disk_device` | Yes (DB nodes) | Block device the `storage` role will format and mount at `/var/lib/postgresql` |
 | `data_disk_size_gb` | Yes (DB nodes) | Size of that device in GiB |
+| `local_nvme_gb` | No | GiB of ephemeral local NVMe on the node. `0` or absent = none. Any value `> 0` makes the `storage` role format and mount the NVMe at `/var/lib/pgsql_fast`. |
+| `local_nvme_devices` | No | Explicit local NVMe device paths. Omit (or leave `[]`) to let the `storage` role discover them from `ansible_devices` by model. |
 
 **When `private_ip` is required vs optional:**
 
@@ -271,19 +273,36 @@ The framework loads variables from three places, lowest precedence first:
 > value per-cloud it must come from a **role default** (which inventory group_vars beat),
 > not from `playbooks/group_vars/`.
 
-### Storage (data disk)
+### Storage (data disk + optional local NVMe)
 
 The `storage` role runs as part of `00_prepare.yml` on every host in `database_hosts`.
-It formats the attached data disk and mounts it — this is where PostgreSQL's
-`data_directory` will live once the `postgresql` role lands.
+It prepares up to two volumes, and skips either one when the inventory doesn't describe it.
 
-**What it does:**
+**The persistent data disk** — this is where PostgreSQL's `data_directory` lives:
 
-1. Skips the host entirely if `data_disk_device` is absent — etcd-only nodes that carry
+1. Skipped entirely if `data_disk_device` is absent — etcd-only nodes that carry
    no data disk are left untouched.
 2. Creates a filesystem on `data_disk_device` (default: `ext4`).
 3. Creates the mount point directory if it does not exist.
 4. Mounts the disk and writes a persistent `fstab` entry (mount options: `defaults,noatime`).
+
+**The local NVMe scratch volume** — only when `local_nvme_gb > 0`:
+
+1. Resolves the device list: the inventory's `local_nvme_devices` when set (GCP), otherwise
+   discovery from `ansible_devices` by model string (AWS, Azure). Fails loudly when the
+   inventory asks for local NVMe and the node has none.
+2. Stripes the devices into a RAID-0 array (`/dev/md0`) when there is more than one, and
+   records it in `mdadm.conf` so it reassembles on boot. A single device is used directly.
+3. Creates a filesystem on the result (default: `ext4`) and mounts it at
+   `/var/lib/pgsql_fast` with `defaults,noatime,nofail`.
+4. Chowns the mount to `postgres` once that user exists — on a first run it does not yet
+   (the `postgresql` role runs in a later play), so ownership converges on the next pass.
+
+> **The local NVMe mount is ephemeral.** Its contents are lost on stop/deallocate and on
+> host maintenance. PGDATA deliberately stays on the persistent data disk; use the NVMe
+> mount for temp tablespaces, sorts and other rebuildable data. Never point a pgBackRest
+> repository at it. `nofail` is in the mount options for exactly this reason — a node
+> that comes back without the device must still boot.
 
 The role is **idempotent**: re-running `00_prepare.yml` on a host with a formatted,
 mounted disk reports `changed=0` and does not reformat or remount.
@@ -294,6 +313,12 @@ mounted disk reports `changed=0` and does not reformat or remount.
 |---|---|---|
 | `postgres_mount_point` | `/var/lib/postgresql` | Mount path. PostgreSQL's `data_directory` will live under a version-specific subdirectory here once the `postgresql` role lands. |
 | `postgres_data_disk_fs` | `ext4` | Filesystem type. `xfs` is also a good choice for high-WAL-volume workloads. |
+| `local_nvme_mount_point` | `/var/lib/pgsql_fast` | Where the ephemeral local NVMe volume is mounted. |
+| `local_nvme_fs` | `ext4` | Filesystem for the scratch volume. `xfs` works too if `xfsprogs` is installed. |
+| `local_nvme_mount_opts` | `defaults,noatime,nofail` | `nofail` keeps a missing ephemeral device from blocking boot. |
+| `local_nvme_raid_device` | `/dev/md0` | Stripe target when the node has more than one local NVMe device. |
+| `local_nvme_owner` / `local_nvme_group` | `postgres` | Ownership applied to the mount once that user exists. |
+| `local_nvme_model_regex` | see defaults | Device models identifying instance-store NVMe, used when the inventory carries no explicit device paths. |
 
 **Per-host inputs** (set in the inventory, not as group vars):
 
@@ -301,6 +326,8 @@ mounted disk reports `changed=0` and does not reformat or remount.
 |---|---|
 | `data_disk_device` | Stable device path for the data disk — e.g. `/dev/disk/by-id/google-node1-data` (GCP), `/dev/disk/by-id/nvme-...` (AWS), `/dev/sdb` (bare-metal). Use a stable path, not `sdX`, which can shift on reboot. Omit on etcd-only nodes. |
 | `data_disk_size_gb` | Informational only (not used by the role today; carried in inventory for future capacity checks). |
+| `local_nvme_gb` | GiB of ephemeral local NVMe. `0`/absent skips the whole local-NVMe path; `> 0` enables it. Set by Terraform from `vms[].local_nvme_gb`. |
+| `local_nvme_devices` | Explicit device paths, as a list (YAML inventory) or a comma-joined string (INI). Empty/absent means discover by device model. |
 
 ### Choosing the PostgreSQL version (and the repository it pulls from)
 

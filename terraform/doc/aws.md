@@ -193,6 +193,44 @@ Heads-up for the downstream Ansible run:
 
 ---
 
+## 6. Local NVMe (instance store)
+
+Add `local_nvme_gb` to a `vms` entry to use the instance store alongside the
+EBS data disk:
+
+```hcl
+vms = [
+  { name = "node1", instance_type = "i4i.2xlarge", storage_gb = 200, local_nvme_gb = 1875 },
+]
+```
+
+On AWS instance-store capacity **comes with the instance type** and cannot be
+requested separately, so `local_nvme_gb` is a requirement Terraform *verifies*
+rather than a size it provisions. The module looks the SKU up through the
+`aws_ec2_instance_type` data source and aborts during plan if it doesn't fit:
+
+```
+local_nvme_gb exceeds the instance store on the chosen instance type. Pick an
+instance-store SKU (i4i, i3en, m6id, r6id, c6id, im4gn, is4gen, ...):
+  node1: instance_type m6i.xlarge ships 0 GB of instance store, local_nvme_gb requests 1875 GB
+```
+
+That lookup is a read-only `DescribeInstanceTypes` call, so it needs working
+credentials at plan time like any other data source.
+
+Device paths are not knowable at plan time (the serials only exist once the
+instance boots), so Terraform leaves `local_nvme_devices` empty and Ansible's
+`storage` role discovers them from facts, matching the device model
+`Amazon EC2 NVMe Instance Storage`. That model check matters: on Nitro
+instances **EBS volumes are NVMe too**, and matching on `/dev/nvme*` alone
+would happily stripe your data disk into the scratch array.
+
+> **The instance store is ephemeral.** It is wiped on stop/start and on host
+> retirement. PGDATA stays on the `storage_gb` EBS volume — use the NVMe mount
+> for temp tablespaces and other rebuildable data only.
+
+---
+
 ## Troubleshooting
 
 | Symptom | Likely cause | Fix |

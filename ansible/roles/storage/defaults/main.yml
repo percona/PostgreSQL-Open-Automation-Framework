@@ -7,3 +7,37 @@ postgres_mount_point: /var/lib/postgresql
 # Filesystem to create on the data disk. ext4 is the safe default; xfs is also fine
 # and slightly better for large WAL volumes.
 postgres_data_disk_fs: ext4
+
+# ── Local NVMe (ephemeral instance storage) ──────────────────────────────────
+# Provisioned via Terraform's vms[].local_nvme_gb and surfaced in the inventory
+# as local_nvme_gb / local_nvme_devices. Mounted ALONGSIDE the data disk as a
+# scratch volume — PGDATA stays on the durable disk.
+#
+# WARNING: everything under this mount is LOST on stop/deallocate and on host
+# maintenance. Use it for temp tablespaces, sorts and other rebuildable data
+# only. Never point a pgBackRest repository at it.
+
+# Where the local NVMe volume is mounted.
+local_nvme_mount_point: /var/lib/pgsql_fast
+
+# Filesystem for the scratch volume. ext4 needs no extra packages on either
+# family; xfs is fine too if xfsprogs is installed.
+local_nvme_fs: ext4
+
+# nofail keeps a missing ephemeral device from blocking boot after a stop/start.
+local_nvme_mount_opts: defaults,noatime,nofail
+
+# Stripe target when the node has more than one local NVMe device.
+local_nvme_raid_device: /dev/md0
+local_nvme_mdadm_conf: "{{ '/etc/mdadm/mdadm.conf' if ansible_os_family == 'Debian' else '/etc/mdadm.conf' }}"
+
+# Ownership applied once this user exists (the postgresql role creates it in a
+# later play, so a first run leaves the mount root-owned and the next run fixes it).
+local_nvme_owner: postgres
+local_nvme_group: postgres
+local_nvme_mode: "0700"
+
+# Device models that identify instance-store NVMe, used when Terraform can't
+# predict the paths (AWS, Azure). Deliberately excludes EBS/managed disks, which
+# are also NVMe on Nitro and on Azure v6 SKUs.
+local_nvme_model_regex: "Amazon EC2 NVMe Instance Storage|Microsoft NVMe Direct Disk|nvme_card$"

@@ -18,6 +18,14 @@ output "vm_facts" {
       # Azure data disks are attached on the SCSI controller at the LUN we set
       # in main.tf (LUN 10). The kernel exposes them under /dev/disk/azure/.
       data_disk_device = "/dev/disk/azure/scsi1/lun10"
+
+      # Local NVMe ships with the SKU (Lsv2/Lsv3/Lasv3, v6 families) and has no
+      # Terraform knob, and azurerm exposes no SKU-capacity data source to check
+      # it against — so this is the operator's declaration, passed straight
+      # through. The Ansible storage role discovers the devices by model string
+      # ("Microsoft NVMe Direct Disk") and fails loudly if none are present.
+      local_nvme_gb      = local.vms_by_name[k].local_nvme_gb
+      local_nvme_devices = []
     }
   }
 }

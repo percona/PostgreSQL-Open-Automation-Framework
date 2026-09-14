@@ -45,6 +45,22 @@ etcd_hosts = []
 haproxy_hosts = []
 backup_hosts  = []
 
+# ── Local NVMe (OPTIONAL) ────────────────────────────────────────────────────
+# Add `local_nvme_gb` to a vms entry to attach ephemeral local NVMe ALONGSIDE
+# the persistent data disk. Ansible's storage role stripes it (RAID-0 when the
+# node gets more than one device) and mounts it at /var/lib/pgsql_fast.
+#
+# GCP sells local SSD in fixed 375 GB NVMe devices, so the request is rounded UP
+# to a whole number of devices: 750 -> 2 devices, 400 -> 2 devices (750 GB).
+# The machine type must support local SSD — n1/n2/n2d/c2/c2d/m3 take any count;
+# c3/c3d/z3 only take it on their `-lssd` variants, where the count is fixed by
+# the SKU and local_nvme_gb must round to exactly that.
+#
+#   { name = "node1", instance_type = "n2-standard-8", storage_gb = 200, local_nvme_gb = 750 }
+#
+# WARNING: the contents are LOST on stop and on host maintenance. PGDATA stays
+# on storage_gb; use the NVMe mount for temp tablespaces and other scratch only.
+
 # ── High availability ────────────────────────────────────────────────────────
 enable_ha = true
 

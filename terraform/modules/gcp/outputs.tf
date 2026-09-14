@@ -18,6 +18,15 @@ output "vm_facts" {
       # GCP exposes attached disks at /dev/disk/by-id/google-<device_name>,
       # where device_name is set in the attached_disk block (see main.tf).
       data_disk_device = "/dev/disk/by-id/google-${k}-data"
+
+      # Local NVMe: the effective size is the rounded-up device count * 375 GB,
+      # which may exceed what local_nvme_gb asked for. Paths are predictable, so
+      # the storage role does not have to discover them.
+      local_nvme_gb = local.local_ssd_count[k] * local.local_ssd_device_gb
+      local_nvme_devices = [
+        for i in range(local.local_ssd_count[k]) :
+        "/dev/disk/by-id/google-local-nvme-ssd-${i}"
+      ]
     }
   }
 }

@@ -212,6 +212,43 @@ Heads-up for the downstream Ansible run:
 
 ---
 
+## 6. Local NVMe (SKU-provided temporary storage)
+
+Add `local_nvme_gb` to a `vms` entry to use the SKU's local NVMe alongside the
+managed data disk:
+
+```hcl
+vms = [
+  { name = "node1", instance_type = "Standard_L8s_v3", storage_gb = 200, local_nvme_gb = 1920 },
+]
+```
+
+Azure has **no Terraform knob for local NVMe** — it is baked into the VM size.
+Pick a SKU that ships it: the storage-optimised `Lsv2` / `Lsv3` / `Lasv3` /
+`Lsv4` families, or one of the v6 families. Unlike AWS, `azurerm` exposes no
+data source for per-SKU local-disk capacity, so Terraform **cannot verify**
+`local_nvme_gb` — it passes the number through to the inventory as your
+declaration, and Ansible's `storage` role is what fails (loudly) if the VM
+turns out to have no local NVMe:
+
+```
+Inventory requests local_nvme_gb=1920 on node1, but no local NVMe device was found.
+```
+
+Device paths aren't predictable at plan time, so the `storage` role discovers
+them from facts by device model (`Microsoft NVMe Direct Disk`), stripes them
+(RAID-0 when there is more than one) and mounts the result at
+`/var/lib/pgsql_fast`. Note that the managed data disk stays on the SCSI
+controller at `/dev/disk/azure/scsi1/lun10`, so the two never collide — but on
+the v6 families, where remote disks are NVMe-attached as well, the model match
+is what keeps them apart.
+
+> **Local NVMe is ephemeral.** It is wiped on deallocate and on host
+> maintenance. PGDATA stays on the `storage_gb` managed disk — use the NVMe
+> mount for temp tablespaces and other rebuildable data only.
+
+---
+
 ## Troubleshooting
 
 | Symptom | Likely cause | Fix |

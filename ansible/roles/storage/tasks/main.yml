@@ -1,30 +1,20 @@
 ---
-# storage — format and mount the Terraform-attached data disk at
-# {{ postgres_mount_point }}.
-# Skips gracefully when data_disk_device is absent (etcd-only nodes that
-# carry no data disk in the Terraform inventory).
+# storage — prepare node-local block storage from what Terraform put in the
+# inventory:
+#
+#   data_disk_device  -> formatted and mounted at {{ postgres_mount_point }}
+#                        (durable; PGDATA lives here)
+#   local_nvme_gb > 0 -> local NVMe formatted and mounted at
+#                        {{ local_nvme_mount_point }} (EPHEMERAL scratch)
+#
+# Both are skipped gracefully when absent — etcd-only nodes carry neither.
 
-- name: "[storage] skip hosts with no attached data disk"
-  ansible.builtin.meta: end_host
-  when: data_disk_device is not defined or not data_disk_device
+- name: "[storage] persistent data disk"
+  ansible.builtin.include_tasks: data_disk.yml
+  when:
+    - data_disk_device is defined
+    - data_disk_device | length > 0
 
-- name: "[storage] create {{ postgres_data_disk_fs }} filesystem on data disk"
-  community.general.filesystem:
-    fstype: "{{ postgres_data_disk_fs }}"
-    dev: "{{ data_disk_device }}"
-
-- name: "[storage] ensure mount point exists"
-  ansible.builtin.file:
-    path: "{{ postgres_mount_point }}"
-    state: directory
-    owner: root
-    group: root
-    mode: "0755"
-
-- name: "[storage] mount data disk and persist to fstab"
-  ansible.posix.mount:
-    path: "{{ postgres_mount_point }}"
-    src: "{{ data_disk_device }}"
-    fstype: "{{ postgres_data_disk_fs }}"
-    opts: defaults,noatime
-    state: mounted
+- name: "[storage] local NVMe scratch volume"
+  ansible.builtin.include_tasks: local_nvme.yml
+  when: local_nvme_gb | default(0) | int > 0

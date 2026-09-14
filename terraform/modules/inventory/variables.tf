@@ -12,6 +12,12 @@ variable "vm_facts" {
     instance_type     = string
     data_disk_size_gb = number
     data_disk_device  = string
+    # Local NVMe (ephemeral instance storage). local_nvme_gb is 0 when unused.
+    # local_nvme_devices is populated only where the cloud makes device paths
+    # predictable at plan time (GCP); elsewhere it is [] and the Ansible storage
+    # role discovers the devices from facts.
+    local_nvme_gb      = number
+    local_nvme_devices = list(string)
   }))
 }
 

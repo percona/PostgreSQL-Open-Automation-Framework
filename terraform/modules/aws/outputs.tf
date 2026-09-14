@@ -20,6 +20,14 @@ output "vm_facts" {
       # override data_disk_device via host_vars or fall back to matching the
       # disk by size_gb in the playbook.
       data_disk_device = "/dev/disk/by-id/nvme-Amazon_Elastic_Block_Store_${replace(aws_ebs_volume.data[k].id, "-", "")}"
+
+      # Instance-store NVMe. Capacity comes with the instance type; the device
+      # serials are not knowable at plan time, so the list is left empty and the
+      # Ansible storage role discovers the devices by model string
+      # ("Amazon EC2 NVMe Instance Storage"), which also keeps it from picking
+      # up EBS volumes — those are NVMe too on Nitro.
+      local_nvme_gb      = local.instance_store_gb[k]
+      local_nvme_devices = []
     }
   }
 }

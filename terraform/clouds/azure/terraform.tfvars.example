@@ -43,6 +43,22 @@ etcd_hosts = []
 haproxy_hosts = []
 backup_hosts  = []
 
+# ── Local NVMe (OPTIONAL) ────────────────────────────────────────────────────
+# Add `local_nvme_gb` to a vms entry to use the SKU's local NVMe ALONGSIDE the
+# managed data disk. Ansible's storage role stripes it (RAID-0 when the node has
+# more than one device) and mounts it at /var/lib/pgsql_fast.
+#
+# On Azure the capacity is baked into the SKU and cannot be requested, and
+# azurerm exposes no data source to verify it against — so local_nvme_gb is a
+# declaration Terraform passes through, and the storage role fails loudly if the
+# VM turns out to have no local NVMe. Pick a SKU that has it: Lsv2 / Lsv3 /
+# Lasv3 / Lsv4, or one of the v6 families.
+#
+#   { name = "node1", instance_type = "Standard_L8s_v3", storage_gb = 200, local_nvme_gb = 1920 }
+#
+# WARNING: the contents are LOST on deallocate and on host maintenance. PGDATA
+# stays on storage_gb; use the NVMe mount for temp tablespaces and scratch only.
+
 # ── High availability ────────────────────────────────────────────────────────
 enable_ha = true
 

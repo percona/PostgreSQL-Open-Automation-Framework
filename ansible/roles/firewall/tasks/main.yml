@@ -1,0 +1,26 @@
+---
+# firewall — open the caller's TCP ports in firewalld, only when firewalld is running.
+# Idempotent: firewalld reports no change for a port that is already open.
+# ufw (Debian/Ubuntu) is not handled: it is inactive on stock cloud images.
+
+- name: "[firewall] check whether firewalld is running"
+  ansible.builtin.command: systemctl is-active firewalld
+  register: firewall_firewalld_state
+  changed_when: false
+  failed_when: false
+  when:
+    - firewall_manage | bool
+    - firewall_ports | length > 0
+
+- name: "[firewall] open ports in firewalld ({{ firewall_ports | join(', ') }})"
+  ansible.posix.firewalld:
+    port: "{{ item }}/tcp"
+    zone: "{{ firewall_zone | default(omit, true) }}"
+    permanent: true
+    immediate: true
+    state: enabled
+  loop: "{{ firewall_ports | map('string') | list }}"
+  when:
+    - firewall_manage | bool
+    - firewall_ports | length > 0
+    - firewall_firewalld_state.stdout | default('') == 'active'

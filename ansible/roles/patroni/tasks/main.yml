@@ -85,6 +85,16 @@
     daemon_reload: true
   when: patroni_unit is changed
 
+# PostgreSQL (client + replication) and the Patroni REST API (used by peers and
+# HAProxy health checks). No-op when firewalld is inactive.
+- name: "[patroni] open PostgreSQL + Patroni REST ports in the host firewall"
+  ansible.builtin.include_role:
+    name: firewall
+  vars:
+    firewall_ports:
+      - "{{ postgres_port | default(5432) }}"
+      - "{{ patroni_restapi_port }}"
+
 # Bring the cluster up leader-first (Percona's documented sequence: start node1, let it
 # initialize + take the leader lock, then start the rest as replicas). The default
 # linear strategy enforces the ordering: the replica-start task below is reached only

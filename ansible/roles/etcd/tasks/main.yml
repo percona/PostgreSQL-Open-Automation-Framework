@@ -61,6 +61,17 @@
     mode: "0644"
   notify: Restart etcd
 
+# Open client + peer ports when firewalld is running (e.g. Oracle Linux images ship it
+# active with only ssh allowed); otherwise members can't reach each other and never
+# form quorum. No-op when firewalld is inactive.
+- name: "[etcd] open etcd ports in the host firewall"
+  ansible.builtin.include_role:
+    name: firewall
+  vars:
+    firewall_ports:
+      - "{{ etcd_client_port }}"
+      - "{{ etcd_peer_port }}"
+
 - name: "[etcd] enable and start etcd"
   ansible.builtin.systemd:
     name: etcd

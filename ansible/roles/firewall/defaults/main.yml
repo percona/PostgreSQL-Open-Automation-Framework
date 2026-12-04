@@ -1,0 +1,27 @@
+---
+# firewall role defaults. A helper role: consumer roles (etcd, patroni, haproxy)
+# include_role it, passing the TCP ports their service listens on:
+#
+#   - include_role: { name: firewall }
+#     vars:
+#       firewall_ports: ["{{ etcd_client_port }}", "{{ etcd_peer_port }}"]
+#
+# It only opens ports in a host firewall that is already running. If firewalld is
+# inactive or not installed (stock Rocky/Debian/Ubuntu cloud images), it does nothing.
+# It never installs, enables or disables a firewall. Some images, such as Oracle Linux 9
+# on Azure, ship with firewalld active and only ssh allowed, which blocks etcd peer
+# traffic until these ports are opened.
+#
+# Cloud security groups/NSGs still govern traffic from outside the VNet/VPC. This role
+# only handles the in-guest firewall.
+
+# Master switch. Set false (e.g. in inventory/<cloud>/group_vars/) if you manage the
+# host firewall yourself.
+firewall_manage: true
+
+# firewalld zone to open ports in. Empty = the interface's default zone (normally
+# "public").
+firewall_zone: ""
+
+# Ports to open, passed by the calling role. Plain numbers, TCP.
+firewall_ports: []

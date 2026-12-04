@@ -49,6 +49,16 @@
     validate: "{{ haproxy_validate_cmd }}"
   notify: Reload haproxy
 
+# Read-write, read-only and stats frontends. No-op when firewalld is inactive.
+- name: "[haproxy] open HAProxy frontend ports in the host firewall"
+  ansible.builtin.include_role:
+    name: firewall
+  vars:
+    firewall_ports:
+      - "{{ haproxy_primary_port }}"
+      - "{{ haproxy_replica_port }}"
+      - "{{ haproxy_stats_port }}"
+
 - name: "[haproxy] enable and start HAProxy"
   ansible.builtin.systemd:
     name: "{{ haproxy_service }}"

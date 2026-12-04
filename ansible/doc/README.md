@@ -475,6 +475,40 @@ Gated by `pgbackrest_enabled` (default `false`). Key knobs (role defaults):
 
 Day-2 backup/restore commands are in [runbook.md](runbook.md).
 
+### Host firewall (firewalld)
+
+Some images ship with `firewalld` running and only `ssh` allowed. Oracle Linux 9 on
+Azure is one of them. On those hosts the cluster nodes cannot reach each other, and etcd
+never forms quorum: `10_etcd.yml` fails at *"wait for this member to report healthy"*,
+and the etcd log shows `dial tcp <peer>:2380: connect: no route to host`.
+
+To handle this, each role opens its own TCP ports before it starts its service:
+
+| Role | Ports | Hosts |
+|---|---|---|
+| `etcd` | `2379`, `2380` (client, peer) | `etcd_cluster` |
+| `patroni` | `5432`, `8008` (PostgreSQL, Patroni REST API) | `database_hosts` |
+| `haproxy` | `5000`, `5001`, `7000` (read-write, read-only, stats) | `haproxy` |
+
+How it behaves:
+
+- It acts **only when `firewalld` is active**. If firewalld is stopped or not installed
+  (stock Rocky, Debian, Ubuntu images), nothing changes.
+- It never installs, enables or disables a firewall. It only adds ports, both to the
+  running config and the permanent config, so they survive a reboot.
+- It is idempotent: a re-run with the ports already open reports `changed=0`.
+- `pgbackrest` needs no extra ports; it uses SSH. `ufw` (Debian/Ubuntu) is not handled.
+- It covers the **in-guest** firewall only. Cloud security groups / NSGs are managed by
+  Terraform.
+
+Variables (defaults of the shared `firewall` role; override in
+`inventory/<cloud>/group_vars/all/cloud.yml`):
+
+| Variable | Default | Notes |
+|---|---|---|
+| `firewall_manage` | `true` | Set `false` if you manage the host firewall yourself. Then you must open the ports above before running the playbooks. |
+| `firewall_zone` | `""` | firewalld zone to open ports in. Empty means the interface's default zone (normally `public`). |
+
 ### Switching PostgreSQL distributions
 
 By default the framework targets **Percona PPG**. Community **PGDG** is the

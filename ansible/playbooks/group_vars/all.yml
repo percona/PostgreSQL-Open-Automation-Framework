@@ -15,7 +15,7 @@ cluster_name: poaf
 # defaults/ if you need per-cloud overrides — playbook group_vars outrank inventory
 # group_vars, so an override in inventory/<cloud>/group_vars would not take effect here.
 pg_distribution: percona      # percona (PPG) or pgdg (community)
-postgres_version: 17          # PPG ships 16 and 17. Drives pg_repos' enabled
+postgres_version: 18          # PPG ships 16, 17 and 18. Drives pg_repos' enabled
                               # repository (ppg-<postgres_version>), which every
                               # consumer role installs from by default.
 

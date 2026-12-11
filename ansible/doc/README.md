@@ -74,7 +74,7 @@ ansible-playbook --version            # sanity check
 ansible-galaxy install -r requirements.yml
 
 # 2. Pull the latest Terraform artifacts into the Ansible inventory
-./scripts/sync-inventory.sh gcp       # or aws, azure
+./scripts/sync-inventory.sh gcp       # or aws, azure, chaos
 
 ## Note: if a passphrase is required for the ssh key, start the agent and add the key
 eval $(ssh-agent -s)
@@ -104,7 +104,7 @@ include HAProxy):
 
 ```bash
 ansible-playbook -i inventory/gcp playbooks/site.yml \
-  -e haproxy_enabled=true -e pgbackrest_enabled=true     # or aws, azure
+  -e haproxy_enabled=true -e pgbackrest_enabled=true     # or aws, azure, chaos
 ```
 
 Re-running any of these is safe — the roles are idempotent (a second run reports

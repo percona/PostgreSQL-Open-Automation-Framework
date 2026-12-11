@@ -8,6 +8,7 @@ running `terraform` from.
 | [gcp.md](gcp.md)     | Google Cloud         | `gcloud`  | `clouds/gcp/`   | `us-central1` / `us-central1-a` |
 | [aws.md](aws.md)     | Amazon Web Services  | `aws`     | `clouds/aws/`   | `us-east-1`                |
 | [azure.md](azure.md) | Microsoft Azure      | `az`      | `clouds/azure/` | `East US`                  |
+| [chaos.md](chaos.md) | Percona CHAOS lab (internal) | — (REST API token) | `clouds/chaos/` | single lab subnet `10.30.0.0/16` |
 
 Each guide covers the same four things, in this order:
 
@@ -23,6 +24,9 @@ Ubuntu 22.04. The override is image + `ssh_user` on GCP and AWS; on Azure
 it additionally requires `azure_image_plan` and a one-time
 `az vm image terms accept`, because Rocky on Azure ships through the
 Marketplace.
+
+CHAOS differs from the public clouds in a few ways (no data disk, CPU/RAM in
+`instance_type`, CHAOS-managed SSH keys) — see [chaos.md](chaos.md).
 
 Each cloud is a fully independent Terraform root — you only need credentials
 for the cloud whose directory you're working in.

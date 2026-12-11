@@ -1,0 +1,80 @@
+# ─────────────────────────────────────────────────────────────────────────────
+# clouds/chaos — copy to clouds/chaos/terraform.tfvars and edit before applying.
+#
+# CHAOS is Percona's internal lab (Proxmox behind a REST API). Export your API
+# token first:   export CHAOS_API_TOKEN=...   (https://chaos.int.percona.com/api/tokens/)
+# ─────────────────────────────────────────────────────────────────────────────
+
+# ── VM definitions ───────────────────────────────────────────────────────────
+# Same shape as the other clouds, with CHAOS meanings:
+#   instance_type — "<cpu>c<mem>g": cpu in {2,4,8,16,32}, mem GB in {4,8,16,32}.
+#   storage_gb    — the ROOT disk (20/40/60/80/100/200). CHAOS cannot attach a
+#                   separate data disk, so PGDATA lives on the root filesystem.
+# All nodes are intentionally identical: the primary is elected at runtime,
+# so any node must be able to take over without a capacity drop.
+vms = [
+  {
+    name          = "node1"
+    instance_type = "4c16g"
+    storage_gb    = 100
+  },
+  {
+    name          = "node2"
+    instance_type = "4c16g"
+    storage_gb    = 100
+  },
+  {
+    name          = "node3"
+    instance_type = "4c16g"
+    storage_gb    = 100
+  },
+]
+
+# ── Database hosts (MANDATORY) ───────────────────────────────────────────────
+database_hosts = ["node1", "node2", "node3"]
+
+# ── etcd hosts (OPTIONAL) ────────────────────────────────────────────────────
+etcd_hosts = []
+
+# ── Optional tiers: HAProxy + dedicated pgBackRest backup server ──────────────
+# To provision these, add matching machines to the `vms` list above and list
+# their names here. Leave empty (default) to skip. Names must exist in `vms`.
+# Example:
+#   vms = [ ...the 3 db nodes...,
+#     { name = "ha1",  instance_type = "2c4g", storage_gb = 20  },
+#     { name = "ha2",  instance_type = "2c4g", storage_gb = 20  },
+#     { name = "bkp1", instance_type = "2c8g", storage_gb = 200 },
+#   ]
+#   haproxy_hosts = ["ha1", "ha2"]
+#   backup_hosts  = ["bkp1"]
+haproxy_hosts = []
+backup_hosts  = []
+
+# ── Local NVMe ───────────────────────────────────────────────────────────────
+# Not available on CHAOS. Leave local_nvme_gb unset (or 0); anything else is
+# rejected at plan time.
+
+# ── High availability ────────────────────────────────────────────────────────
+enable_ha = true
+
+# ── SSH / Ansible connection ─────────────────────────────────────────────────
+# ssh_user is your CHAOS/FreeIPA username. CHAOS installs that account's keys;
+# there is no key upload. Point ssh_private_key_path at the matching key.
+ssh_user             = "your_chaos_username"
+ssh_private_key_path = "~/.ssh/id_rsa"
+ssh_public_key_path  = "~/.ssh/id_rsa.pub" # recorded in credentials.json only
+
+# ── CHAOS-specific ───────────────────────────────────────────────────────────
+# Instance names are <prefix>-<vm name> and must be unique across CHAOS.
+chaos_name_prefix = "yourname-pg"
+
+# chaos_os_image          = "Ubuntu 24.04"   # or "Ubuntu 22.04", "Rocky Linux 9"
+# chaos_delete_after_days = 14               # 0–30; 0 disables auto-delete
+# chaos_subnet_cidr       = "10.30.0.0/16"
+# chaos_cluster_ports     = "5432,8008,2379,2380,5000,5001,7000"
+
+# Extra inbound rules for every VM, e.g. reach HAProxy from the VPN range.
+# The provider reconciles the full set — rules not declared here are removed.
+# chaos_extra_firewall_rules = [
+#   { source = "10.8.0.0/16", port = "5000,5001,7000", protocol = "tcp", comment = "HAProxy from VPN" },
+# ]

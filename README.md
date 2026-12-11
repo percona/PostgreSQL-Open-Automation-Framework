@@ -17,13 +17,13 @@ PostgreSQL repository. The full stack has been deployed and verified end-to-end 
 
 ```
 terraform/                  # Multi-cloud VM provisioner
-├── clouds/{gcp,aws,azure}/ # One Terraform root per cloud
+├── clouds/{gcp,aws,azure,chaos}/ # One Terraform root per cloud (chaos = Percona internal lab)
 ├── modules/                # Reusable cloud + inventory modules
 ├── doc/                    # Per-cloud setup guides
 └── scripts/validate.sh     # fmt / init / validate across all roots
 
 ansible/                    # Percona PostgreSQL + Patroni + etcd configurator
-├── inventory/{gcp,aws,azure}/  # Populated from terraform/ via scripts/sync-inventory.sh
+├── inventory/{gcp,aws,azure,chaos}/  # Populated from terraform/ via scripts/sync-inventory.sh
 ├── roles/                  # common, storage, pg_repos, postgresql, etcd, patroni, …
 ├── playbooks/              # site.yml + phased + day-2 ops
 └── doc/                    # User-facing docs (README, handoff contract, runbook)
@@ -37,10 +37,14 @@ it never reads Terraform state directly. See
 
 ## Getting started
 
-1. Pick a cloud (`gcp`, `aws`, or `azure`) and read the matching guide in
+1. Pick a cloud (`gcp`, `aws`, `azure`, or Percona's internal `chaos` lab) and read the matching guide in
    [terraform/doc/](terraform/doc/).
 2. `cd terraform/clouds/<cloud>/` and copy `terraform.tfvars.example` to
    `terraform.tfvars`. Fill in your project / region / SSH key paths.
+   On `chaos` there is no project or region. Instead you set your CHAOS
+   username, a name prefix and `CHAOS_API_TOKEN`. Follow
+   [terraform/doc/chaos.md](terraform/doc/chaos.md), which walks through the
+   whole build on CHAOS, from the VMs to a running Patroni cluster.
 3. `terraform init && terraform validate && terraform plan -out=tfplan`
 4. `terraform apply tfplan` — on success `ansible_inventory.yml`,
    `ansible_inventory.ini`, and a sensitive `credentials.json` are written
@@ -54,7 +58,8 @@ the Ansible layer.
 
 This is an early, in-development project.
 
-- **Terraform layer:** functional across GCP, AWS and Azure. Renders both YAML
+- **Terraform layer:** functional across GCP, AWS and Azure, plus Percona's internal
+  CHAOS lab (`clouds/chaos/`, etcd + Patroni verified end-to-end; HAProxy and backup tiers not yet tried there). Renders both YAML
   (primary) and INI (compat) Ansible inventory plus a sensitive
   `credentials.json` sidecar after every `terraform apply`.
 - **Ansible layer:** the PostgreSQL HA stack is implemented and deploys + verifies

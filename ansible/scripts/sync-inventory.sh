@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # sync-inventory.sh — copy Terraform-emitted Ansible artifacts into ansible/inventory/<cloud>/.
 #
-# Usage:   sync-inventory.sh <gcp|aws|azure>
+# Usage:   sync-inventory.sh <gcp|aws|azure|chaos>
 #
 # Idempotent: re-running overwrites the three synced files (hosts.yml, hosts.ini,
 # credentials.json) but never touches group_vars/ or host_vars/.
@@ -10,9 +10,9 @@ set -euo pipefail
 
 cloud="${1:-}"
 case "$cloud" in
-  gcp|aws|azure) ;;
+  gcp|aws|azure|chaos) ;;
   *)
-    echo "usage: $(basename "$0") <gcp|aws|azure>" >&2
+    echo "usage: $(basename "$0") <gcp|aws|azure|chaos>" >&2
     exit 2
     ;;
 esac

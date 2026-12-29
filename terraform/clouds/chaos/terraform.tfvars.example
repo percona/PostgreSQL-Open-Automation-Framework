@@ -73,8 +73,17 @@ chaos_name_prefix = "yourname-pg"
 # chaos_subnet_cidr       = "10.30.0.0/16"
 # chaos_cluster_ports     = "5432,8008,2379,2380,5000,5001,7000"
 
-# Extra inbound rules for every VM, e.g. reach HAProxy from the VPN range.
+# ── Firewall ─────────────────────────────────────────────────────────────────
+# CHAOS blocks VM-to-VM traffic unless a rule allows it. Every VM always gets:
+#   - chaos_cluster_ports (above) from chaos_subnet_cidr
+#   - SSH (22) from chaos_subnet_cidr — built in, nothing to set here
+#
+# Extra inbound rules, applied to every VM. Set to [] if you need none.
 # The provider reconciles the full set — rules not declared here are removed.
-# chaos_extra_firewall_rules = [
-#   { source = "10.8.0.0/16", port = "5000,5001,7000", protocol = "tcp", comment = "HAProxy from VPN" },
-# ]
+chaos_extra_firewall_rules = [
+  # S3-compatible object store (RustFS/MinIO): API on 9000, console on 9001.
+  { source = "10.30.0.0/16", port = "9000,9001", protocol = "tcp", comment = "RustFS from CHAOS subnet" },
+
+  # Reach HAProxy from the VPN range:
+  # { source = "10.8.0.0/16", port = "5000,5001,7000", protocol = "tcp", comment = "HAProxy from VPN" },
+]

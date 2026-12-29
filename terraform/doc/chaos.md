@@ -208,12 +208,20 @@ value without rebuilding the VMs.
 
 CHAOS applies firewall rules per instance. The provider **removes any rule
 that is not declared in Terraform**, so do not add rules by hand in the CHAOS
-UI. Every VM gets one rule. It opens `chaos_cluster_ports` (default
-`5432,8008,2379,2380,5000,5001,7000`: PostgreSQL, Patroni REST, etcd client and
-peer, HAProxy read-write, read-only and stats) from `chaos_subnet_cidr`
-(default `10.30.0.0/16`).
+UI. Every VM gets two rules, both from `chaos_subnet_cidr` (default
+`10.30.0.0/16`):
 
-SSH (22) works without a rule. To reach a port from outside the lab subnet
+- `chaos_cluster_ports` (default `5432,8008,2379,2380,5000,5001,7000`:
+  PostgreSQL, Patroni REST, etcd client and peer, HAProxy read-write, read-only
+  and stats).
+- SSH (22), for VM-to-VM access such as pgBackRest and `scp`.
+
+SSH from your workstation over the VPN works without a rule, but CHAOS blocks it
+between VMs unless a rule allows it. Any other port between VMs is also blocked:
+connections time out instead of being refused. A closed port that a rule allows
+can time out too, so test with a service listening.
+
+To open more ports between VMs, or to reach a port from outside the lab subnet
 (for example HAProxy from the VPN range), add it to
 `chaos_extra_firewall_rules`.
 

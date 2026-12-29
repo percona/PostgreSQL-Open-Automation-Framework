@@ -57,6 +57,16 @@ resource "chaos_instance" "vm" {
         protocol = "tcp"
         comment  = "poaf cluster traffic from CHAOS subnet"
       },
+      # CHAOS allows SSH from the VPN by default but blocks it between VMs.
+      # Kept separate from cluster_ports so overriding that list cannot drop it.
+      # Sourced from the subnet, not peer IPs: rules are inline on the instance,
+      # so referencing the other VMs' addresses would be a dependency cycle.
+      {
+        source   = var.subnet_cidr
+        port     = "22"
+        protocol = "tcp"
+        comment  = "poaf SSH between VMs from CHAOS subnet"
+      },
     ],
     var.extra_firewall_rules,
   ))

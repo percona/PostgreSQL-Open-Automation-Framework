@@ -172,7 +172,7 @@ variable "chaos_subnet_cidr" {
 }
 
 variable "chaos_cluster_ports" {
-  description = "Comma-separated TCP ports opened from chaos_subnet_cidr on every VM: PostgreSQL, Patroni REST, etcd client/peer, HAProxy rw/ro/stats."
+  description = "Comma-separated TCP ports opened from chaos_subnet_cidr on every VM: PostgreSQL, Patroni REST, etcd client/peer, HAProxy rw/ro/stats. SSH (22) is always opened from the same range."
   type        = string
   default     = "5432,8008,2379,2380,5000,5001,7000"
 }
